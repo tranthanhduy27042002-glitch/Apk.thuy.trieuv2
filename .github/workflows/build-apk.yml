@@ -28,7 +28,7 @@ jobs:
           fi
           test -f settings.gradle.kts
 
-      - name: Patch Gradle config for clean Release build
+      - name: Patch Gradle config (Fix Kotlin duplicate classes)
         run: |
           python3 - <<'EOF'
           from pathlib import Path
@@ -40,6 +40,11 @@ jobs:
               txt = txt.replace(
                   'implementation("androidx.appcompat:appcompat:1.7.0")',
                   'implementation("androidx.appcompat:appcompat:1.7.0")\n    implementation("androidx.activity:activity:1.9.3")'
+              )
+          if "kotlin-bom" not in txt:
+              txt = txt.replace(
+                  "dependencies {",
+                  'dependencies {\n    implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.9.25"))\n    implementation("org.jetbrains.kotlin:kotlin-stdlib")'
               )
           p.write_text(txt, encoding="utf-8")
           print("Patched app/build.gradle.kts successfully.")
@@ -92,14 +97,13 @@ jobs:
           echo '```text' >> "$GITHUB_STEP_SUMMARY"
           if [ -f gradle_build.log ]; then
             tail -n 60 gradle_build.log >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "Khong tim thay file gradle_build.log" >> "$GITHUB_STEP_SUMMARY"
           fi
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify APK Signature (v1 + v2 + v3) & SHA-256
         run: |
-          APK="app/build/outputs/apk/release/app-release.apk"
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          test -f "$APK"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           APKSIGNER=$(find "$SDK_ROOT/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
           if [ -n "$APKSIGNER" ]; then
